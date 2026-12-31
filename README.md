@@ -1,59 +1,117 @@
 # expo-headless-mcp
 
-An MCP server that lets an AI **see and operate an Expo / React Native app without an emulator, a phone or a browser** — real PNG screenshots, taps, typing, scrolling and automatic bug hunting. (Русская версия: [README.ru.md](README.ru.md))
+[![npm](https://img.shields.io/npm/v/expo-headless-mcp)](https://www.npmjs.com/package/expo-headless-mcp)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![node >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
 
-## Documentation
-- [Getting started](docs/getting-started.md) — install for Claude Code / Claude Desktop / Cursor, first run
-- [Tools reference](docs/tools.md) — every tool and parameter
-- [Device mode](docs/device-mode.md) — Android emulator/phone and iOS Simulator, consent and safety model
-- [How it works](docs/how-it-works.md) — architecture, what is supported, development
-- [Troubleshooting](docs/troubleshooting.md)
+**Let your AI assistant see and use your Expo / React Native app, without an emulator, a phone or a browser.**
+
+An [MCP](https://modelcontextprotocol.io) server that renders your app to real PNG screenshots, taps, types, scrolls and hunts for bugs.
+
+[Русская версия](README.ru.md)
+
+<img src="docs/demo.png" alt="Screenshot rendered by expo-headless-mcp from a test app with a deliberate layout bug: a label overlapping the title" width="300">
+
+*A frame rendered by the server from a test app. The overlapping label is a deliberate bug that the layout checks are there to catch.*
+
+## Quick start
+
+Claude Code:
+
+```bash
+claude mcp add expo -e EXPO_PROJECT=/path/to/your/app -- npx -y expo-headless-mcp
+```
+
+On native Windows:
+
+```bash
+claude mcp add expo -e EXPO_PROJECT=C:\path\to\your\app -- cmd /c npx -y expo-headless-mcp
+```
+
+Claude Desktop, Cursor and other clients:
+
+```json
+{
+  "mcpServers": {
+    "expo": {
+      "command": "npx",
+      "args": ["-y", "expo-headless-mcp"],
+      "env": { "EXPO_PROJECT": "/path/to/your/app" }
+    }
+  }
+}
+```
+
+Then ask:
+
+> Open my app and check that the login form works.
+
+## What you get
+
+| Tool | What it does |
+|---|---|
+| `refresh_screen` | Rebuild the app and return a screenshot |
+| `click_screen` | Tap by coordinates, `testID` or visible text; answer alerts |
+| `type_text` | Type into a text field |
+| `scroll_screen` | Scroll a list or scroll view |
+| `describe_screen` | List elements, with warnings for overlap, clipped text and off-screen content |
+| `auto_test` | Fill every input with varied data, press every button, report crashes, console errors, layout problems and dead buttons |
+| `device_list`, `use_target`, `press_key` | Drive Expo Go on an Android device, emulator or iOS Simulator |
+
+Full parameters: [tools reference](docs/tools.md).
+
+## When to use it
+
+- Your machine struggles to run an emulator.
+- You want the assistant to check its own UI changes before saying "done".
+- You want a quick smoke test of forms in several scripts (Latin, Cyrillic, CJK, Arabic, Hebrew, emoji).
 
 ## How it works
-Metro + Expo Go need a native runtime, so instead:
-1. `esbuild` bundles your project (`App.*` or `main`), swapping `react-native` for a light shim (`src/shim/rn.js`) and native-only packages (`expo-*`, `react-native-*`) for stubs.
-2. The app runs in Node; React renders into our own tree (`react-reconciler`).
-3. Layout is computed by Yoga (the flexbox engine React Native uses) and painted by Skia (`@napi-rs/canvas`) into a PNG.
 
-Limits: an approximation, not real iOS/Android — fonts, shadows, animations and native modules differ; `expo-router` / `react-navigation` are not supported; state resets on `refresh_screen`.
+1. `esbuild` bundles your project and swaps `react-native` for a light shim; native-only packages become stubs.
+2. The app runs in Node and renders through `react-reconciler`.
+3. Yoga computes the layout and Skia (`@napi-rs/canvas`) paints the PNG.
 
-## Tools
-- `refresh_screen` — rebuild and show the screen (`projectPath`, `entry`, `width`, `height`, `scale`, `reload`)
-- `click_screen` — tap at `x,y` or by `target` (testID / text), `long`, or `alert:<button>`
-- `type_text` — type into a TextInput (`target` or `x,y`, `submit`, `append`)
-- `scroll_screen` — scroll the area under `x,y`
-- `describe_screen` — text outline of elements + layout warnings (overlap, clipped text, off-screen)
-- `auto_test` — monkey-test everything: several rounds of reload, fill every input with varied data (empty, invalid, valid, very long, special characters, **Cyrillic, CJK, Arabic/Hebrew, emoji**), tap every button/switch (scrolling to reach it), dismiss alerts. Reports crashes, console errors, layout problems and dead buttons with screenshots.
+More: [how it works](docs/how-it-works.md).
 
-The server ships built-in `instructions`: after any code change the AI must rebuild, check by hand, run `auto_test`, fix and repeat until a full pass is clean. The MCP prompt `verify_changes` triggers the same loop.
+## Limitations
 
-## Languages
-The server's text is English, and the AI answers in whatever language the user writes in. Rendering falls back to system fonts for Latin, Cyrillic, CJK, Devanagari, Arabic, Hebrew and emoji (install Noto fonts on Linux). Right-to-left *layout* (`I18nManager`) is not simulated; RTL text itself renders.
+Headless mode is an **approximation**, not real iOS or Android:
 
-## Install
-```
-claude mcp add expo -e EXPO_PROJECT=/path/to/app -- npx -y expo-headless-mcp
-```
-Tests: `npm test` (end-to-end), `node test/mcp.js` (stdio).
+- fonts, shadows, animations and native modules differ;
+- `expo-router` and `react-navigation` are not supported;
+- state resets on every `refresh_screen`;
+- right-to-left layout (`I18nManager`) is not simulated.
+
+Check important screens on a real device before release.
 
 ## Real device mode (optional)
-Besides the headless renderer, the AI can drive **Expo Go on an Android emulator or a USB phone** through `adb` (Windows, macOS, Linux) and **in a booted iOS Simulator** (macOS with Xcode only). Physical iPhones are not supported: Apple does not allow remote input without heavy tooling — open Expo Go on the iPhone yourself.
 
-Tools: `device_list` (read-only), `use_target` (`device` / `headless`), `press_key`; `refresh_screen`, `click_screen`, `type_text`, `scroll_screen`, `describe_screen` then act on the device.
+The server can also drive Expo Go on an Android emulator or USB phone (through `adb`) or in a booted iOS Simulator (macOS with Xcode and idb). It asks for consent before controlling a physical phone or installing Expo Go, and only acts while Expo Go is in the foreground.
 
-Safety rules built into the server:
-- **Nothing is connected / adb missing →** it says so, changes nothing, and recommends that you check the app yourself (or use headless mode).
-- **USB debugging off or unauthorized →** it explains how to enable it and warns up front that it will tap, type and scroll on your phone.
-- **Consent first.** It asks you (MCP elicitation, or via the AI in chat if your client lacks it) before controlling a physical phone, before installing Expo Go when it is missing, and before replacing an Expo Go whose SDK does not match the project (the matching build comes from Expo's official release list; a downgrade needs an uninstall first, which is stated in the question). **If you decline, nothing is done and it will not retry.**
-- It only touches **Expo Go**: every tap/type/swipe first checks that Expo Go is in the foreground. Allowed keys: back, enter, tab, delete.
-- `auto_test` is headless-only (it taps everything). Non-ASCII text cannot be typed through adb — test other languages in headless mode.
+The Android path has been used on a real phone. The iOS path is tested against fake tools only and has not been run on a real Mac yet.
 
-**Status:** the Android path has been used on a real phone by the author, and is covered by automated tests against a fake `adb`.
+Details and safety model: [device mode](docs/device-mode.md).
 
-Starting the dev server runs `npx expo start` in your project (it asks before running `npm install` if dependencies are missing). Override with `EXPO_MCP_METRO_CMD`; set `EXPO_MCP_ADB` to use a specific adb.
+## Documentation
 
-### iOS Simulator notes
-- Needs macOS + Xcode (`xcrun simctl`) and Facebook **idb** for taps/typing/UI tree (`brew tap facebook/fb && brew install idb-companion && pip3 install fb-idb`). Without idb the server only tells you how to install it; it never installs it.
-- Expo Go for the project's SDK is installed/replaced only after you consent (official build from Expo's release list).
-- The simulator is disposable, so there is no per-app focus check; there is no hardware Back key on iOS.
-- **Status:** the iOS path is covered by tests against fake `xcrun`/`idb` only — it has not been run on a real Mac yet.
+- [Getting started](docs/getting-started.md)
+- [Tools reference](docs/tools.md)
+- [Device mode](docs/device-mode.md)
+- [How it works](docs/how-it-works.md)
+- [Troubleshooting](docs/troubleshooting.md)
+
+## Contributing
+
+Bug reports and pull requests are welcome: [open an issue](https://github.com/Abubakr-Sanginov/expo-headless-mcp/issues). A small app that reproduces a rendering problem is especially helpful.
+
+```bash
+git clone https://github.com/Abubakr-Sanginov/expo-headless-mcp
+cd expo-headless-mcp
+npm install
+npm test
+```
+
+## License
+
+[MIT](LICENSE)
